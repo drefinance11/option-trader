@@ -43,11 +43,21 @@ def home_view(request):
             data = {}
             for ticker in watchlist:
                 print("Fetching", ticker)
-                stock = yf.Ticker(ticker)
-                info = stock.info
-                price = info.get('currentPrice', 'N/A')
-                data[ticker] = {'price': price, 'name': info.get('longName', ticker)}
+                try:
+                    stock = yf.Ticker(ticker)
+                    hist = stock.history(period='1d')
+                    if not hist.empty:
+                        price = hist['Close'].iloc[-1]
+                        name = stock.info.get('longName', ticker)
+                    else:
+                        price = 'N/A'
+                        name = ticker
+                    data[ticker] = {'price': price, 'name': name}
+                except Exception as e:
+                    print(f"Error fetching {ticker}: {e}")
+                    data[ticker] = {'price': 'N/A', 'name': ticker}
             data['last_updated'] = datetime.now()
+            print("Data fetched:", {k: v['price'] for k, v in data.items() if k != 'last_updated'})
             cache.set('watchlist_data', data, 3600)  # Cache for 1 hour
         except Exception as e:
             print("Error fetching:", str(e))
