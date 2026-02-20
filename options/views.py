@@ -49,6 +49,7 @@ def home_view(request):
                     if not hist.empty:
                         price = hist['Close'].iloc[-1]
                         name = stock.info.get('longName', ticker)
+                        price = f"{price:.2f}" if isinstance(price, (int, float)) else price
                     else:
                         price = 'N/A'
                         name = ticker
