@@ -1,0 +1,10 @@
+Django>=4.2
+webull>=0.6.1
+pandas>=0.25.3
+pytz>=2020.1
+requests>=2.23.0
+numpy>=1.18.4
+email-validator
+python-dotenv>=1.0.0
+django-bootstrap4
+yfinance

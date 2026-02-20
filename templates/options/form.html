@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Option Trader</title>
+    {% load bootstrap4 %}
+    {% bootstrap_css %}
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/">DRE Finance - Options Trader</a>
+            <div class="navbar-nav ms-auto">
+                <a class="nav-link" href="{% url 'options' %}">Options</a>
+                <a class="nav-link" href="{% url 'docs' %}">Docs</a>
+                <a class="nav-link" href="{% url 'contact' %}">Contact</a>
+                <a class="nav-link" href="{% url 'settings' %}"><i class="material-icons">settings</i></a>
+            </div>
+        </div>
+    </nav>
+    <div class="container mt-5">
+        <h1>Enter Option Parameters</h1>
+        <form method="post">
+            {% csrf_token %}
+            {% bootstrap_form form %}
+            {% buttons %}
+                <button type="submit" class="btn btn-primary">Get Options</button>
+            {% endbuttons %}
+        </form>
+        {% if error %}
+        <div class="alert alert-danger">{{ error }}</div>
+        {% endif %}
+    </div>
+    {% bootstrap_javascript %}
+</body>
+</html>
