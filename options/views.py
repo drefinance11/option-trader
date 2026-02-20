@@ -13,6 +13,7 @@ WATCHLIST = ['AAPL', 'GOOGL', 'MSFT', 'TSLA', 'AMZN']
 def home_view(request):
     if request.method == 'POST':
         if 'update' in request.POST:
+            print("Update button pressed - clearing cache")
             cache.delete('watchlist_data')
         elif 'add_ticker' in request.POST:
             ticker = request.POST.get('ticker', '').strip().upper()
@@ -33,11 +34,15 @@ def home_view(request):
 
     watchlist = [w.ticker for w in watchlist_qs]
 
+    print("Watchlist:", watchlist)
+
     data = cache.get('watchlist_data')
     if not data or set(data.keys()) != set(watchlist + ['last_updated']):
+        print("Fetching new data")
         try:
             data = {}
             for ticker in watchlist:
+                print("Fetching", ticker)
                 stock = yf.Ticker(ticker)
                 info = stock.info
                 price = info.get('currentPrice', 'N/A')
@@ -45,6 +50,7 @@ def home_view(request):
             data['last_updated'] = datetime.now()
             cache.set('watchlist_data', data, 3600)  # Cache for 1 hour
         except Exception as e:
+            print("Error fetching:", str(e))
             data = cache.get('watchlist_data') or {'error': str(e)}
 
     stocks = []
