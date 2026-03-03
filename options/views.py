@@ -1,14 +1,20 @@
-from django.shortcuts import render, redirect
-from .forms import OptionForm
-from .models import OptionData, Watchlist
-import webull
-import json
 import os
-from datetime import datetime
+import json
+import math
+import pandas_market_calendars as mcal
+from datetime import datetime, date
+from django.utils import timezone
+from django.shortcuts import render, redirect
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.cache import cache
+from django.utils.dateformat import DateFormat
+from .forms import OptionForm
+from .models import OptionData, Watchlist, ExpirySummary
+import webull
 import yfinance as yf
+from chartjs.views.lines import BaseLineChartView
+from lib.analysis_manager import get_options_data_for_db
 
-WATCHLIST = ['AAPL', 'GOOGL', 'MSFT', 'TSLA', 'AMZN']
 
 def home_view(request):
     if request.method == 'POST':
@@ -82,6 +88,12 @@ def settings_view(request):
 
 def docs_view(request):
     return render(request, 'options/docs.html')
+
+def option_analysis(request, ticker):
+    """Simple placeholder analysis page for a given ticker."""
+    # currently just render a blank template; ticker available in context
+    return render(request, 'options/options_analysis.html', {'ticker': ticker})
+
 
 def option_view(request):
     initial = {}
@@ -157,3 +169,85 @@ def option_view(request):
     else:
         form = OptionForm(initial=initial)
     return render(request, 'options/form.html', {'form': form})
+
+
+def update_analysis_data(request, ticker):
+    if request.method == "POST" and "update_metrics" in request.POST:
+        # 1. Call your lib function to get fresh data
+        results = get_options_data_for_db(ticker)
+        
+        # 2. Loop through and Upsert into Database
+        for data in results:
+            ExpirySummary.objects.update_or_create(
+                ticker=ticker,
+                expiration_date=data['expiration_date'],
+                defaults={
+                    'iv': data['iv'],
+                    'skew': data['skew'],
+                    'underlying_price': data['underlying_price'],
+                    'updated_at': timezone.now() # This refreshes your sync time
+                }
+            )
+            
+        return redirect('options_analysis', ticker=ticker)
+
+
+class VolatilitySkewChartJSONView(BaseLineChartView):
+    def get_labels(self):
+        """X-axis labels: expiration dates"""
+        ticker = self.kwargs.get('ticker')
+        expiries = ExpirySummary.objects.filter(ticker=ticker).order_by('expiration_date')
+        return [DateFormat(e.expiration_date).format('Y-m-d') for e in expiries]
+
+    def get_providers(self):
+        """Dataset names"""
+        return ["Volatility Skew"]
+
+    def get_data(self):
+        """Return skew values as dataset"""
+        ticker = self.kwargs.get('ticker')
+        expiries = ExpirySummary.objects.filter(ticker=ticker).order_by('expiration_date')
+        return [[float(e.skew or 0.0) for e in expiries]]
+    
+
+def option_analysis(request, ticker):
+    ticker = ticker.upper()
+    # 1. Fetch raw data from DB
+    db_summaries = ExpirySummary.objects.filter(ticker=ticker).order_by('expiration_date')
+    
+    if not db_summaries.exists():
+        return render(request, "options/options_analysis.html", {"ticker": ticker, "all_summaries": []})
+
+    today = date.today()
+    enriched = []
+
+    for e in db_summaries:
+        price = float(e.underlying_price or 0)
+        # Handle IV conversion: if DB has 45.0 (for 45%), we need 0.45
+        iv_raw = float(e.iv or 0)
+        iv_decimal = iv_raw / 100.0 if iv_raw > 2.0 else iv_raw
+        
+        dte = (e.expiration_date - today).days
+
+        # Math check
+        expected_move = price * iv_decimal * math.sqrt(dte / 365) if dte > 0 else 0
+        
+        # Attach calculated values directly to a dictionary or the object
+        enriched.append({
+            "expiration_date": e.expiration_date,
+            "underlying_price": price,
+            "iv": iv_raw,
+            "skew": e.skew,
+            "dte": dte,
+            "expected_move": round(expected_move, 2),
+            "lower_range": round(price - expected_move, 2),
+            "upper_range": round(price + expected_move, 2),
+            "updated_at": e.updated_at,
+        })
+
+    context = {
+        "ticker": ticker,
+        "summary": enriched[0], # The first expiry for the top cards
+        "all_summaries": enriched, # The list we just built
+    }
+    return render(request, "options/options_analysis.html", context)

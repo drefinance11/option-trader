@@ -1,0 +1,309 @@
+{% load static %}
+{% load tz %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>DRE Finance - Analysis {{ ticker }}</title>
+    {% load bootstrap4 %}
+    {% bootstrap_css %}
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/main.css' %}">
+    {% include "base/_header.html" %}
+</head>
+<body>
+    {% include "base/_top_nav_bar.html" %}
+
+    <div class="container mt-4">
+        <div class="d-flex justify-content-between align-items-end mb-3">
+            <div>
+                <h1 class="mb-0">Analysis: {{ ticker }}</h1>
+                {% if summary %}
+                    <p class="text-muted mb-0">
+                        Underlying Price: 
+                        <strong>${{ summary.underlying_price }}</strong>
+                    </p>
+                {% endif %}
+            </div>
+            <a href="{% url 'home' %}" class="btn btn-sm btn-outline-secondary">
+                Back to Home
+            </a>
+        </div>
+
+        <div class="alert alert-light border d-flex justify-content-between align-items-center shadow-sm">
+            <span>
+                <strong>Status:</strong> 
+                {% if all_summaries %}
+                    <span class="text-success">Data Loaded</span>
+                    <i class="material-icons" style="font-size:16px; color:green; vertical-align: middle;">
+                        check_circle
+                    </i>
+                {% else %}
+                    <span class="text-warning">No Data in DB</span>
+                    <i class="material-icons" style="font-size:16px; color:orange; vertical-align: middle;">
+                        error_outline
+                    </i>
+                {% endif %}
+            </span>
+            
+            {% if summary %}
+                {% timezone "America/Los_Angeles" %}
+                    <span class="text-muted">
+                        Last Sync: 
+                        <strong>{{ summary.updated_at|date:"M d, H:i:s" }}</strong>
+                    </span>
+                {% endtimezone %}
+            {% endif %}
+
+            <form method="post" id="update-form">
+                {% csrf_token %}
+                <button type="submit" name="update_metrics" 
+                        class="btn btn-sm btn-primary" id="load-btn">
+                    <span class="spinner-border spinner-border-sm d-none" id="btn-spinner" role="status" aria-hidden="true"></span>
+                    <span id="btn-text">
+                        <i class="material-icons align-middle" style="font-size: 18px;">refresh</i> 
+                        Refresh Skew/IV
+                    </span>
+                </button>
+            </form>
+        </div>
+
+        <!-- Top Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card border-primary">
+                    <div class="card-body text-center">
+                        <h6 class="text-uppercase text-muted">
+                            Latest Implied Volatility (IV)
+                        </h6>
+                        <h2 class="display-4 text-primary">
+                            {% if summary %}
+                                {{ summary.iv|floatformat:2 }}%
+                            {% else %}
+                                --
+                            {% endif %}
+                        </h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card border-info">
+                    <div class="card-body text-center">
+                        <h6 class="text-uppercase text-muted">
+                            Latest Volatility Skew
+                        </h6>
+                        <h2 class="display-4 text-info">
+                            {% if summary %}
+                                {{ summary.skew|floatformat:4 }}
+                            {% else %}
+                                --
+                            {% endif %}
+                        </h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-body">
+                <h5 class="card-title">Volatility Skew Across Expirations</h5>
+                <canvas id="volSkewChart" height="150"></canvas>
+            </div>
+        </div>
+
+        <!-- Expiration List -->
+        <h3>Expirations for {{ ticker }}</h3>
+        <div class="list-group mb-5">
+
+            {% for expiry in all_summaries %}
+                <div class="list-group-item d-flex justify-content-between align-items-center">
+
+                    <!-- Left Side -->
+                    <div class="d-flex flex-column">
+
+                        <span class="font-weight-bold">
+                            {{ expiry.expiration_date|date:"Y-m-d" }}
+                            {% if expiry.days_to_exp %}
+                                <span class="badge badge-light ml-2">
+                                    {{ expiry.days_to_exp }}D
+                                </span>
+                            {% endif %}
+                        </span>
+
+                        <small class="text-muted">
+                            Spot at sync: ${{ expiry.underlying_price }}
+                        </small>
+
+                        {% if expiry.lower_range %}
+                            <small class="text-muted">
+                                Expected Move: 
+                                <strong>±${{ expiry.expected_move }}</strong>
+                            </small>
+
+                            <small class="text-muted">
+                                1σ Range:
+                                <span class="text-danger">
+                                    ${{ expiry.lower_range }}
+                                </span>
+                                –
+                                <span class="text-success">
+                                    ${{ expiry.upper_range }}
+                                </span>
+                            </small>
+                        {% endif %}
+
+                    </div>
+
+
+                    <!-- Right Side -->
+                    <div class="text-right">
+                        <span class="text-danger">${{ expiry.lower_range }}</span> – 
+                        <span class="text-success">${{ expiry.upper_range }}</span>
+
+                        <span class="badge badge-secondary badge-pill mr-2 p-2" style="font-size: 0.9rem;">
+                            IV: {{ expiry.iv|default:"0.0" }}%
+                        </span>
+
+                        <span class="badge badge-info badge-pill p-2" style="font-size: 0.9rem;">
+                            Skew: {{ expiry.skew|floatformat:4|default:"0.0000" }}
+                        </span>
+                    </div>
+                </div>
+
+            {% empty %}
+                <div class="alert alert-info text-center py-5">
+                    <i class="material-icons d-block mb-2" style="font-size: 48px;">storage</i>
+                    <p class="mb-0">
+                        No records found for <strong>{{ ticker }}</strong> in the database.
+                    </p>
+                    <small>
+                        Click the "Refresh" button above to pull data from Yahoo Finance.
+                    </small>
+                </div>
+            {% endfor %}
+
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="{% static 'js/jquery-3.7.1.min.js' %}"></script>
+    <script src="{% static 'js/Chart.min.js' %}"></script>
+    <script>
+        function computeDTEs(labels) {
+            const today = new Date();
+            return labels.map(label => {
+                const exp = new Date(label);
+                const diffMs = exp - today;
+                return Math.round(diffMs / (1000 * 60 * 60 * 24));
+            });
+        }
+
+        const highlightPlugin = {
+            beforeDraw: function(chart) {
+                const xScale = chart.scales['x-axis-0'];
+                const ctx = chart.chart.ctx;
+
+                const labels = chart.data.labels;
+                const dtes = computeDTEs(labels);
+
+                // Find first index with DTE >= 40
+                const startIndex = dtes.findIndex(d => d >= 40);
+
+                // Find last index with DTE <= 95
+                const endIndex = dtes.reduce((last, d, i) => (d <= 95 ? i : last), -1);
+
+                if (startIndex === -1 || endIndex === -1 || endIndex < startIndex) return;
+
+                const xStart = xScale.getPixelForValue(startIndex);
+                const xEnd   = xScale.getPixelForValue(endIndex);
+
+                ctx.save();
+                ctx.fillStyle = "rgba(255, 215, 0, 0.25)"; // gold highlight
+                ctx.fillRect(
+                    xStart,
+                    chart.chartArea.top,
+                    xEnd - xStart,
+                    chart.chartArea.bottom - chart.chartArea.top
+                );
+                ctx.restore();
+            }
+        };
+    </script>
+    <script type="text/javascript">
+        $(document).ready(function() {
+            const ctx = document.getElementById('volSkewChart').getContext('2d');
+
+            $.get('{% url "vol_skew_json" ticker=ticker %}', function(data) {
+
+                new Chart(ctx, {
+    type: 'line',
+    data: data,
+    plugins: [highlightPlugin],
+    options: {
+        responsive: true,
+        scales: {
+            xAxes: [
+                {
+                    // PRIMARY BOTTOM AXIS (Dates) - VERTICAL
+                    id: 'x-axis-0',
+                    display: true,
+                    scaleLabel: { display: true, labelString: "Expiration Date" },
+                    ticks: {
+                        autoSkip: false,  // Show every date
+                        minRotation: 90,  // Force vertical
+                        maxRotation: 90,  // Force vertical
+                        padding: 5
+                    }
+                },
+                {
+                    // SECONDARY TOP AXIS (DTE) - HORIZONTAL & CENTERED
+                    id: 'x-axis-dte',
+                    position: 'top',
+                    display: true,
+                    gridLines: { display: false },
+                    scaleLabel: { display: true, labelString: "DTE" },
+                    ticks: {
+                        autoSkip: false,  // Match bottom count
+                        minRotation: 0,   // Force horizontal
+                        maxRotation: 0,   // Force horizontal
+                        padding: 10,
+                        callback: function(value) {
+                            const today = new Date();
+                            const exp = new Date(value);
+                            const diffMs = exp - today;
+                            const dte = Math.round(diffMs / (1000 * 60 * 60 * 24));
+                            return dte;
+                        }
+                    }
+                }
+            ],
+            yAxes: [{
+                scaleLabel: { display: true, labelString: "Volatility Skew" },
+                ticks: {
+                    beginAtZero: false
+                }
+            }]
+        }
+    }
+});
+
+            });
+        });
+    </script>
+    <script>
+        $(document).ready(function() {
+            $('#update-form').on('submit', function() {
+                var $btn = $('#load-btn');
+                var $spinner = $('#btn-spinner');
+                var $text = $('#btn-text');
+
+                $btn.prop('disabled', true);
+                $spinner.removeClass('d-none');
+                $text.text(' Fetching Data...');
+            });
+        });
+    </script>
+
+    {% bootstrap_javascript %}
+    {% include "base/_footer.html" %}
+</body>
+</html>

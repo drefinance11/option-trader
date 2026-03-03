@@ -25,3 +25,25 @@ class Watchlist(models.Model):
 
     def __str__(self):
         return self.ticker
+
+class ExpirySummary(models.Model):
+    ticker = models.CharField(max_length=10, db_index=True)
+    expiration_date = models.DateField()
+    iv = models.FloatField()
+    skew = models.FloatField()
+    underlying_price = models.DecimalField(max_digits=10, decimal_places=2)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'options_expirysummary'
+        unique_together = ('ticker', 'expiration_date')
+
+class StrikeData(models.Model):
+    # This links the strike to the summary
+    summary = models.ForeignKey(ExpirySummary, on_delete=models.CASCADE, related_name='strikes')
+    strike = models.DecimalField(max_digits=10, decimal_places=2)
+    call_bid = models.FloatField(null=True)
+    call_ask = models.FloatField(null=True)
+    put_bid = models.FloatField(null=True)
+    put_ask = models.FloatField(null=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
