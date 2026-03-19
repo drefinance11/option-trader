@@ -89,12 +89,6 @@ def settings_view(request):
 def docs_view(request):
     return render(request, 'options/docs.html')
 
-def option_analysis(request, ticker):
-    """Simple placeholder analysis page for a given ticker."""
-    # currently just render a blank template; ticker available in context
-    return render(request, 'options/options_analysis.html', {'ticker': ticker})
-
-
 def option_view(request):
     initial = {}
     if request.GET.get('ticker'):
@@ -196,9 +190,16 @@ class VolatilitySkewChartJSONView(BaseLineChartView):
     def get_labels(self):
         """X-axis labels: expiration dates"""
         ticker = self.kwargs.get('ticker')
-        expiries = ExpirySummary.objects.filter(ticker=ticker).order_by('expiration_date')
+        today = timezone.now().date() # Get today's date
+        
+        # Add expiration_date__gte=today
+        expiries = ExpirySummary.objects.filter(
+            ticker=ticker, 
+            expiration_date__gte=today
+        ).order_by('expiration_date')
+        
         return [DateFormat(e.expiration_date).format('Y-m-d') for e in expiries]
-
+    
     def get_providers(self):
         """Dataset names"""
         return ["Volatility Skew"]
@@ -206,7 +207,14 @@ class VolatilitySkewChartJSONView(BaseLineChartView):
     def get_data(self):
         """Return skew values as dataset"""
         ticker = self.kwargs.get('ticker')
-        expiries = ExpirySummary.objects.filter(ticker=ticker).order_by('expiration_date')
+        today = timezone.now().date() # Get today's date
+        
+        # Add expiration_date__gte=today
+        expiries = ExpirySummary.objects.filter(
+            ticker=ticker, 
+            expiration_date__gte=today
+        ).order_by('expiration_date')
+        
         return [[float(e.skew or 0.0) for e in expiries]]
     
 
