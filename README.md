@@ -7,31 +7,56 @@ A Django web application for entering stock option parameters and fetching data 
 - Enter stock ticker, DTE range, put/call, risk:reward ratio, spread width
 - Connect to Webull API to get price, ticker, exp dates, IV
 - Cache data in SQLite database
-- Calculate and display option chain with expected range
+- Calculate and display option chain with expected range and skew
 
 ## Setup
 
-1. Install dependencies:
+1. Install uv venv (Windows)
    ```
-   pip install -r requirements.txt
-   ```
-
-2. Run migrations:
-   ```
-   python manage.py makemigrations
-   python manage.py migrate
+   winget install --id astral-sh.uv -e
    ```
 
-3. Run the server:
+2. Create new virtual environment
    ```
-   python manage.py runserver
+   uv venv
    ```
 
-4. Open http://127.0.0.1:8000/ in your browser.
+3. Install dependencies [in uv virtual environment]:
+   ```
+   uv pip install -r requirements.txt
+   ```
+
+4. Create migrations:
+   ```
+   uv run python manage.py makemigrations
+   ```
+
+5. Apply migrations:
+   ```
+   uv run python manage.py migrate
+   ```
+
+6. Run the server:
+   ```
+   uv run python manage.py runserver
+   ```
+
+7. Open http://127.0.0.1:8000/ in your browser.
+
+8. Populate Database manually
+   ```
+   uv run python lib/analysis_manager.py --ticker SPY --debug
+   
+   OR
+   
+   .\.venv\Scripts\python.exe lib\analysis_manager.py --ticker SPY --debug   
+   ```
 
 ## Requirements
+- See requirements.txt for complete list
 
-- Django
-- webull
-- pandas
-- pytz
+## Helper tools
+- SQLLite Browser to view database tables: https://sqlitebrowser.org/
+
+##
+Last Update: 14-DEC-2026
