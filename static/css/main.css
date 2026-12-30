@@ -36,3 +36,24 @@ body {
 .btn-primary:hover {
     background-color: #0056b3;
 }
+
+.loading-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    background: rgba(255, 255, 255, 0.85);
+    color: #212529;
+}
+
+.loading-overlay.active {
+    display: flex;
+}
+
+.loading-overlay .spinner-border {
+    width: 3rem;
+    height: 3rem;
+}

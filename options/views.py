@@ -1,6 +1,7 @@
 import os
 import json
 import math
+import numpy as np
 import pandas_market_calendars as mcal
 from datetime import datetime, date
 from django.utils import timezone
@@ -15,6 +16,7 @@ import webull
 import yfinance as yf
 from chartjs.views.lines import BaseLineChartView
 from lib.analysis_manager import (
+    calculate_historical_volatility,
     get_api_configuration,
     get_options_data_for_db,
     save_api_configuration,
@@ -24,28 +26,46 @@ from .forms import ApiConfigurationForm, OptionForm
 
 
 def home_view(request):
-    if request.method == 'POST':
-        if 'update' in request.POST:
-            print("Update button pressed - clearing cache")
-            cache.delete('watchlist_data')
-        elif 'add_ticker' in request.POST:
-            ticker = request.POST.get('ticker', '').strip().upper()
-            if ticker:
-                Watchlist.objects.get_or_create(ticker=ticker)
-                cache.delete('watchlist_data')
-        elif 'remove' in request.POST:
-            ticker = request.POST['remove']
-            Watchlist.objects.filter(ticker=ticker).delete()
-            cache.delete('watchlist_data')
-
     watchlist_qs = Watchlist.objects.all().order_by('added_at')
     if not watchlist_qs.exists():
-        # Initialize with defaults
         for ticker in ['AAPL', 'GOOGL', 'MSFT', 'TSLA', 'AMZN']:
             Watchlist.objects.get_or_create(ticker=ticker)
         watchlist_qs = Watchlist.objects.all().order_by('added_at')
 
     watchlist = [w.ticker for w in watchlist_qs]
+
+    if request.method == 'POST':
+        if 'update' in request.POST:
+            print("Update button pressed - clearing cache")
+            cache.delete('watchlist_data')
+            successful = 0
+            failed = []
+            for ticker in watchlist:
+                try:
+                    get_options_data_for_db(ticker, debug=False)
+                    successful += 1
+                except Exception as exc:
+                    failed.append(ticker)
+                    print(f"Error updating {ticker}: {exc}")
+
+            if successful:
+                messages.success(
+                    request,
+                    f"Updated options data for {successful} watchlist ticker{'s' if successful != 1 else ''}.",
+                )
+            if failed:
+                messages.warning(request, f"Could not update: {', '.join(failed)}")
+        elif 'add_ticker' in request.POST:
+            ticker = request.POST.get('ticker', '').strip().upper()
+            if ticker:
+                Watchlist.objects.get_or_create(ticker=ticker)
+                cache.delete('watchlist_data')
+                watchlist = [w.ticker for w in Watchlist.objects.all().order_by('added_at')]
+        elif 'remove' in request.POST:
+            ticker = request.POST['remove']
+            Watchlist.objects.filter(ticker=ticker).delete()
+            cache.delete('watchlist_data')
+            watchlist = [item for item in watchlist if item != ticker]
 
     print("Watchlist:", watchlist)
 
@@ -246,13 +266,35 @@ class VolatilitySkewChartJSONView(BaseLineChartView):
 
 def option_analysis(request, ticker):
     ticker = ticker.upper()
+    if request.method == "POST" and "update_metrics" in request.POST:
+        try:
+            get_options_data_for_db(ticker, debug=False)
+            cache.delete(f"historical_volatility_1y_{ticker}")
+            messages.success(request, f"Refreshed ATM IV and skew data for {ticker}.")
+        except Exception as exc:
+            messages.warning(request, f"Could not refresh {ticker}: {exc}")
+        return redirect('options_analysis', ticker=ticker)
+
+    hv_cache_key = f"historical_volatility_1y_{ticker}"
+    hv = cache.get(hv_cache_key)
+    if hv is None:
+        hv = calculate_historical_volatility(ticker)
+        cache.set(hv_cache_key, hv, 3600)
+    hv_value = round(hv, 2) if np.isfinite(hv) else None
     # 1. Fetch raw data from DB
-    db_summaries = ExpirySummary.objects.filter(ticker=ticker).order_by('expiration_date')
+    today = date.today()
+    db_summaries = ExpirySummary.objects.filter(
+        ticker=ticker,
+        expiration_date__gte=today,
+    ).order_by('expiration_date')
     
     if not db_summaries.exists():
-        return render(request, "options/options_analysis.html", {"ticker": ticker, "all_summaries": []})
+        return render(request, "options/options_analysis.html", {
+            "ticker": ticker,
+            "all_summaries": [],
+            "historical_volatility": hv_value,
+        })
 
-    today = date.today()
     enriched = []
 
     for e in db_summaries:
@@ -283,5 +325,6 @@ def option_analysis(request, ticker):
         "ticker": ticker,
         "summary": enriched[0], # The first expiry for the top cards
         "all_summaries": enriched, # The list we just built
+        "historical_volatility": hv_value,
     }
     return render(request, "options/options_analysis.html", context)

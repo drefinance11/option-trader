@@ -96,6 +96,37 @@ def _distance_weights(strikes: pd.Series, spot: float, epsilon: float = 1e-9):
     w = 1.0 / d
     return (w / w.sum()).values
 
+
+def normalize_iv_decimal(values: pd.Series) -> pd.Series:
+    """Normalize yfinance IV values into decimal form.
+
+    yfinance normally returns decimals such as 0.625, but for some ticker
+    providers it returns percentage values such as 5.125 or 308.72.
+    """
+    iv = pd.to_numeric(values, errors="coerce")
+    iv = iv.where(iv <= 3.0, iv / 100.0)
+    return iv
+
+
+def calculate_historical_volatility(ticker_symbol: str,
+                                    period: str = "1y",
+                                    trading_days: int = 252) -> float:
+    """Return annualized close-to-close historical volatility as a percentage."""
+    history = yf.Ticker(ticker_symbol).history(period=period, auto_adjust=True)
+    if history.empty or "Close" not in history.columns:
+        return np.nan
+
+    closes = pd.to_numeric(history["Close"], errors="coerce").dropna()
+    if len(closes) < 2:
+        return np.nan
+
+    log_returns = np.log(closes / closes.shift(1)).dropna()
+    if len(log_returns) < 2:
+        return np.nan
+
+    annualized_volatility = log_returns.std(ddof=1) * np.sqrt(trading_days)
+    return float(annualized_volatility * 100.0) if np.isfinite(annualized_volatility) else np.nan
+
 def compute_atm_iv_snapshot(calls: pd.DataFrame,
                             puts: pd.DataFrame,
                             spot: float,
@@ -118,8 +149,8 @@ def compute_atm_iv_snapshot(calls: pd.DataFrame,
     atm_puts  = puts.loc[idx_p]  if len(idx_p)  else pd.DataFrame(columns=puts.columns)
 
     col = "impliedVolatility"
-    call_ivs = pd.to_numeric(atm_calls.get(col, pd.Series([], dtype=float)), errors="coerce")
-    put_ivs  = pd.to_numeric(atm_puts.get(col,  pd.Series([], dtype=float)), errors="coerce")
+    call_ivs = normalize_iv_decimal(atm_calls.get(col, pd.Series([], dtype=float)))
+    put_ivs = normalize_iv_decimal(atm_puts.get(col, pd.Series([], dtype=float)))
 
     # Filter obvious junk
     call_ivs = call_ivs[call_ivs > 0.001]
@@ -145,22 +176,30 @@ def compute_atm_iv_snapshot(calls: pd.DataFrame,
         return float(c_bar)
     return float((c_bar + p_bar) / 2.0)
 
-def compute_chain_skew_original_method(calls: pd.DataFrame, puts: pd.DataFrame) -> float:
-    """
-    Ithy-style skew per expiry:
-      skew = mean(Call IV across ALL strikes) - mean(Put IV across ALL strikes)
-    (Sign convention matches the referenced article.)  # Ref: https://ithy.com/article/options-data-script-4o6v6ygi
-    """
+def compute_chain_skew_otm(calls: pd.DataFrame, puts: pd.DataFrame, spot: float) -> float:
+    """Calculate OTM skew as mean OTM call IV minus mean OTM put IV."""
+    for df in (calls, puts):
+        if "strike" in df.columns:
+            df["strike"] = pd.to_numeric(df["strike"], errors="coerce")
+
     col = "impliedVolatility"
-    c_mean = _safe_series_mean(calls.get(col))
-    p_mean = _safe_series_mean(puts.get(col))
+    otm_calls = calls[calls["strike"] > spot] if "strike" in calls.columns else calls.iloc[0:0]
+    otm_puts = puts[puts["strike"] < spot] if "strike" in puts.columns else puts.iloc[0:0]
+
+    call_ivs = normalize_iv_decimal(otm_calls.get(col, pd.Series([], dtype=float)))
+    put_ivs = normalize_iv_decimal(otm_puts.get(col, pd.Series([], dtype=float)))
+    call_ivs = call_ivs[call_ivs > 0.001]
+    put_ivs = put_ivs[put_ivs > 0.001]
+
+    c_mean = call_ivs.mean() if not call_ivs.empty else np.nan
+    p_mean = put_ivs.mean() if not put_ivs.empty else np.nan
     if np.isnan(c_mean) and np.isnan(p_mean):
         return np.nan
     if np.isnan(c_mean):
         return -float(p_mean)
     if np.isnan(p_mean):
         return float(c_mean)
-    return float(c_mean - p_mean)  # Call - Put  (do NOT flip sign)
+    return float((c_mean - p_mean) * 100.0)  # Percentage points: Call IV - Put IV
 
 
 # ---------- DB Updater (fixed) ----------
@@ -185,7 +224,7 @@ def get_options_data_for_db(ticker_symbol: str,
 
             # 1) Compute metrics
             atm_iv = compute_atm_iv_snapshot(calls, puts, S, n_each_side, use_weights)
-            skew_val = compute_chain_skew_original_method(calls, puts)
+            skew_val = compute_chain_skew_otm(calls, puts, S)
 
             # 2) Prepare payload (NO expected_move here)
             defaults = {

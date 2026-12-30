@@ -9,13 +9,22 @@
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons&display=swap" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="{% static 'css/main.css' %}">
     {% include "base/_header.html" %}
+    <style>
+        .skew-legend span + span {
+            margin-left: 1rem;
+        }
+        .iv-hv-recommendation,
+        .iv-hv-recommendation strong {
+            color: #198754 !important;
+        }
+    </style>
 </head>
 <body>
     {% include "base/_top_nav_bar.html" %}
 
     <div class="container mt-4">
         <div class="d-flex justify-content-between align-items-end mb-3">
-            <div>
+            <div class="iv-hv-recommendation" style="padding-top: 1.25rem;">
                 <h1 class="mb-0">Analysis: {{ ticker }}</h1>
                 {% if summary %}
                     <p class="text-muted mb-0">
@@ -61,7 +70,7 @@
                     <span class="spinner-border spinner-border-sm d-none" id="btn-spinner" role="status" aria-hidden="true"></span>
                     <span id="btn-text">
                         <i class="material-icons align-middle" style="font-size: 18px;">refresh</i> 
-                        Refresh Skew/IV
+                        Refresh ATM IV/Skew
                     </span>
                 </button>
             </form>
@@ -69,13 +78,21 @@
 
         <!-- Top Summary Cards -->
         <div class="row mb-4">
-            <div class="col-md-6">
-                <div class="card border-primary">
+            <div class="col-md-4 mb-3">
+                <div class="card border-info h-100">
                     <div class="card-body text-center">
                         <h6 class="text-uppercase text-muted">
-                            Latest Implied Volatility (IV)
+                            ATM IMPLIED VOLATILITY (IV)
+                            <span class="text-primary"
+                                  style="cursor: help;"
+                                  data-toggle="tooltip"
+                                  data-placement="top"
+                                  title="Weighted implied volatility from the call and put options closest to the underlying stock price."
+                                  aria-label="About ATM implied volatility">
+                                <i class="material-icons align-middle" style="font-size: 16px;">help_outline</i>
+                            </span>
                         </h6>
-                        <h2 class="display-4 text-primary">
+                        <h2 class="display-4 text-info">
                             {% if summary %}
                                 {{ summary.iv|floatformat:2 }}%
                             {% else %}
@@ -85,15 +102,23 @@
                     </div>
                 </div>
             </div>
-            <div class="col-md-6">
-                <div class="card border-info">
+            <div class="col-md-4 mb-3">
+                <div class="card border-info h-100">
                     <div class="card-body text-center">
                         <h6 class="text-uppercase text-muted">
-                            Latest Volatility Skew
+                            1-Year Historical Volatility (HV)
+                            <span class="text-primary"
+                                  style="cursor: help;"
+                                  data-toggle="tooltip"
+                                  data-placement="top"
+                                  title="Annualized volatility based on one year of daily closing-price returns."
+                                  aria-label="About 1-year historical volatility">
+                                <i class="material-icons align-middle" style="font-size: 16px;">help_outline</i>
+                            </span>
                         </h6>
                         <h2 class="display-4 text-info">
-                            {% if summary %}
-                                {{ summary.skew|floatformat:4 }}
+                            {% if historical_volatility != None %}
+                                {{ historical_volatility|floatformat:2 }}%
                             {% else %}
                                 --
                             {% endif %}
@@ -101,11 +126,36 @@
                     </div>
                 </div>
             </div>
+            <div class="col-md-4 mb-3">
+                <div class="card border-info h-100">
+                    <div class="card-body text-center">
+                        <h6 class="text-uppercase text-muted">
+                            IV / HV INTERPRETATION:
+                        </h6>
+                        <div class="text-left small mt-2" style="white-space: nowrap;">
+                            {% if summary and historical_volatility != None %}
+                                <div><strong>IV &lt; HV</strong> - cheap options (buy)</div>
+                                <div><strong>IV &gt; HV</strong> - expensive options (sell)</div>
+                                <div><strong>IV = HV</strong> - fairly priced options (nothing)</div>
+                            {% else %}
+                                <div><strong>INSUFFICIENT DATA</strong></div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <div class="card mb-4">
             <div class="card-body">
-                <h5 class="card-title">Volatility Skew Across Expirations</h5>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                    <h5 class="card-title mb-2 mb-md-0">Volatility Skew Across Expirations</h5>
+                    <div class="small d-flex flex-wrap skew-legend">
+                        <span><strong>POSITIVE SKEW</strong> - favors selling calls</span>
+                        <span><strong>NEGATIVE SKEW</strong> - favors selling puts</span>
+                        <span><strong>NO SKEW</strong> - NO ACTION</span>
+                    </div>
+                </div>
                 <canvas id="volSkewChart" height="150"></canvas>
             </div>
         </div>
@@ -160,7 +210,7 @@
                         <span class="text-success">${{ expiry.upper_range }}</span>
 
                         <span class="badge badge-secondary badge-pill mr-2 p-2" style="font-size: 0.9rem;">
-                            IV: {{ expiry.iv|default:"0.0" }}%
+                            ATM IV: {{ expiry.iv|default:"0.0" }}%
                         </span>
 
                         <span class="badge badge-info badge-pill p-2" style="font-size: 0.9rem;">
@@ -287,6 +337,11 @@
 });
 
             });
+        });
+    </script>
+    <script>
+        $(document).ready(function() {
+            $('[data-toggle="tooltip"]').tooltip();
         });
     </script>
     <script>
