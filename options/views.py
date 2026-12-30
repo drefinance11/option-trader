@@ -8,12 +8,19 @@ from django.shortcuts import render, redirect
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.cache import cache
 from django.utils.dateformat import DateFormat
-from .forms import OptionForm
+from django.contrib import messages
+from .forms import ApiConfigurationForm, OptionForm
 from .models import OptionData, Watchlist, ExpirySummary
 import webull
 import yfinance as yf
 from chartjs.views.lines import BaseLineChartView
-from lib.analysis_manager import get_options_data_for_db
+from lib.analysis_manager import (
+    get_api_configuration,
+    get_options_data_for_db,
+    save_api_configuration,
+)
+from django.contrib import messages
+from .forms import ApiConfigurationForm, OptionForm
 
 
 def home_view(request):
@@ -84,7 +91,26 @@ def contact_view(request):
     return render(request, 'options/contact.html')
 
 def settings_view(request):
-    return render(request, 'options/settings.html')
+    api_status = get_api_configuration()
+
+    if request.method == 'POST':
+        form = ApiConfigurationForm(request.POST)
+        if form.is_valid():
+            save_api_configuration(
+                username=form.cleaned_data['webull_username'],
+                password=form.cleaned_data['webull_password'],
+            )
+            messages.success(request, 'API settings saved.')
+            return redirect('settings')
+    else:
+        form = ApiConfigurationForm(initial={
+            'webull_username': api_status['webull_username'],
+        })
+
+    return render(request, 'options/settings.html', {
+        'form': form,
+        'api_status': api_status,
+    })
 
 def docs_view(request):
     return render(request, 'options/docs.html')

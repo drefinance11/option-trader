@@ -20,8 +20,47 @@
     </nav>
     <div class="container mt-5">
         <h1>Settings</h1>
-        <p>Placeholder for user settings configuration.</p>
-        <!-- Add settings forms here -->
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <div class="card mb-4">
+            <div class="card-header">Market data provider</div>
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">Provider</dt>
+                    <dd class="col-sm-9">{{ api_status.provider }}</dd>
+                    <dt class="col-sm-3">Authentication</dt>
+                    <dd class="col-sm-9">{% if api_status.yfinance_configured %}Not required{% else %}Not configured{% endif %}</dd>
+                </dl>
+            </div>
+        </div>
+
+        <div class="card mb-4">
+            <div class="card-header">Webull API credentials</div>
+            <div class="card-body">
+                <p class="text-muted">
+                    Credentials are used for Webull-backed option searches. They are stored in the local
+                    <code>.env</code> file and the password is never shown after saving.
+                </p>
+                <p>
+                    Status:
+                    {% if api_status.webull_username and api_status.webull_password_configured %}
+                        <strong class="text-success">Configured</strong>
+                    {% else %}
+                        <strong class="text-warning">Not configured</strong>
+                    {% endif %}
+                </p>
+                <form method="post">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <button type="submit" class="btn btn-primary">Save API settings</button>
+                </form>
+            </div>
+        </div>
     </div>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     {% bootstrap_javascript %}

@@ -18,10 +18,50 @@ from datetime import datetime, timezone
 import yfinance as yf
 
 
+def get_api_configuration() -> dict:
+    """Return non-sensitive API configuration status."""
+    username = os.getenv('WEBULL_USERNAME', '').strip()
+    password_configured = bool(os.getenv('WEBULL_PASSWORD', '').strip())
+    return {
+        'provider': 'Yahoo Finance (yfinance)',
+        'yfinance_configured': True,
+        'webull_username': username,
+        'webull_password_configured': password_configured,
+    }
+
+
+def save_api_configuration(username: str = '', password: str = '') -> None:
+    """Save Webull credentials to the project's .env file."""
+    values = {}
+    if os.path.exists(ENV_FILE):
+        with open(ENV_FILE, 'r', encoding='utf-8') as env_file:
+            for line in env_file:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    key, value = line.split('=', 1)
+                    values[key.strip()] = value.strip()
+
+    if username:
+        values['WEBULL_USERNAME'] = username
+    if password:
+        values['WEBULL_PASSWORD'] = password
+
+    with open(ENV_FILE, 'w', encoding='utf-8') as env_file:
+        for key, value in values.items():
+            env_file.write(f'{key}={value}\n')
+
+    if username:
+        os.environ['WEBULL_USERNAME'] = username
+    if password:
+        os.environ['WEBULL_PASSWORD'] = password
+
+
 # --- DJANGO SETUP ---
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(BASE_DIR)
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'option_trader.settings')
+
+ENV_FILE = os.path.join(BASE_DIR, '.env')
 
 import django
 django.setup()

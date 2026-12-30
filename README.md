@@ -5,7 +5,7 @@ A Django web application for entering stock option parameters and fetching data 
 ## Features
 
 - Enter stock ticker, DTE range, put/call, risk:reward ratio, spread width
-- Connect to Webull API to get price, ticker, exp dates, IV
+- Connect to Yahoo FInance API to get price, ticker, exp dates, IV
 - Cache data in SQLite database
 - Calculate and display option chain with expected range and skew
 
@@ -43,7 +43,10 @@ A Django web application for entering stock option parameters and fetching data 
 
 7. Open http://127.0.0.1:8000/ in your browser.
 
-8. Populate Database manually
+8. Configure API credentials under http://127.0.0.1:8000/settings/ if Webull option data is used.
+   Yahoo Finance via `yfinance` does not require an API key. Webull credentials are optional and are stored locally in `.env`.
+
+9. Populate Database manually
    ```
    uv run python lib/analysis_manager.py --ticker SPY --debug
    

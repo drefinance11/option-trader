@@ -21,6 +21,10 @@ dist/
 # Django local database
 db.sqlite3
 
+# Django migration files
+**/migrations/
+**/migrations/*.py
+
 # Environment variables and secrets
 .env
 .env.*
